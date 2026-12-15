@@ -68,7 +68,7 @@ async def run_once(pw):
         log("halaman tugas IG terbuka, panjang teks: " + str(len(body)))
         # klik tugas view satu-satu (tombol berisi Просмотр / View)
         done = 0
-        for _ in range(30):
+        for _ in range(10):
             btns = page.locator("a, button").filter(has_text=re.compile("Просмотр|View", re.I))
             if await btns.count() == 0: break
             try:
@@ -93,7 +93,7 @@ async def run_once(pw):
         log("teks halaman YT: " + " | ".join(yt_text.splitlines()[:40])[:1500])
         links = await page.locator("a, button").all_inner_texts()
         log("tombol/link YT: " + " || ".join(t.strip()[:40] for t in links if t.strip())[:1500])
-        for _ in range(40):
+        for _ in range(12):
             btns = page.locator("a, button").filter(
                 has_text=re.compile("Просмотр|View|Смотреть", re.I))
             if await btns.count() == 0: break
@@ -115,7 +115,73 @@ async def run_once(pw):
                 await page.wait_for_timeout(2500)
             except Exception as e:
                 log(f"YT view gagal: {type(e).__name__}"); break
-        STATE["status"] = f"selesai, IG view: {done}, YT view: {yt_done}"
+        # --- IG follow/like + screenshot ASLI + upload bukti ---
+        ig_done = 0
+        ig_user = os.environ.get("IG_USERNAME", "")
+        ig_pass = os.environ.get("IG_PASSWORD", "")
+        if ig_user and ig_pass:
+            ig = await ctx.new_page()
+            await ig.goto("https://www.instagram.com/accounts/login/",
+                          wait_until="domcontentloaded", timeout=60000)
+            await ig.wait_for_timeout(3000)
+            try:
+                await ig.fill("input[name='username']", ig_user, timeout=8000)
+                await ig.fill("input[name='password']", ig_pass, timeout=8000)
+                await ig.click("button[type='submit']", timeout=8000)
+                await ig.wait_for_timeout(6000)
+                log(f"IG login url: {ig.url}")
+            except Exception as e:
+                log(f"IG login gagal: {type(e).__name__}")
+            await page.goto("https://vboost.ru/cabinet/social/ig",
+                            wait_until="domcontentloaded", timeout=60000)
+            await page.wait_for_timeout(3000)
+            for _ in range(10):
+                # ambil link tugas IG pertama (follow/like, bukan report)
+                hrefs = await page.locator("a[href*='instagram.com']").evaluate_all(
+                    "els => els.map(e => e.href)")
+                hrefs = [h for h in dict.fromkeys(hrefs) if "/p/" in h or "/reel/" in h
+                         or re.search(r"instagram\\.com/[\\w.]+/?$", h)]
+                if not hrefs:
+                    log("tidak ada link tugas IG follow/like"); break
+                target = hrefs[0]
+                log(f"tugas IG: {target}")
+                try:
+                    await ig.goto(target, wait_until="domcontentloaded", timeout=60000)
+                    await ig.wait_for_timeout(4000)
+                    # follow (profil) atau like (post/reel)
+                    for label in ["Follow", "Ikuti", "Mengikuti"]:
+                        b = ig.locator("button").filter(has_text=re.compile(f"^{label}$"))
+                        if await b.count() and label != "Mengikuti":
+                            await b.first.click(timeout=5000); break
+                    else:
+                        like = ig.locator("svg[aria-label='Like'], svg[aria-label='Suka']").first
+                        if await like.count():
+                            await like.click(timeout=5000)
+                    await ig.wait_for_timeout(2500)
+                    await ig.screenshot(path="/tmp/proof.png")  # screenshot ASLI
+                    log("screenshot asli diambil")
+                    # upload ke form bukti VBoost kalau ada input file
+                    fin = page.locator("input[type='file']")
+                    if await fin.count():
+                        await fin.first.set_input_files("/tmp/proof.png")
+                        await page.wait_for_timeout(2000)
+                        sub = page.locator("button").filter(
+                            has_text=re.compile("Отправить|Проверить|Submit|Kirim", re.I))
+                        if await sub.count():
+                            await sub.first.click(timeout=5000)
+                            await page.wait_for_timeout(4000)
+                        ig_done += 1
+                        log(f"bukti IG terupload #{ig_done}")
+                    else:
+                        log("form upload bukti tidak ketemu di halaman tugas")
+                        break
+                    await page.reload(wait_until="domcontentloaded")
+                    await page.wait_for_timeout(3000)
+                except Exception as e:
+                    log(f"tugas IG gagal: {type(e).__name__}: {str(e)[:120]}"); break
+        else:
+            log("IG_USERNAME/IG_PASSWORD belum diisi, skip follow/like")
+        STATE["status"] = f"selesai, IG view: {done}, YT view: {yt_done}, IG bukti: {ig_done}"
         STATE["terakhir"] = time.strftime("%d-%m %H:%M")
     except Exception as e:
         STATE["status"] = f"error: {type(e).__name__}: {e}"[:200]
