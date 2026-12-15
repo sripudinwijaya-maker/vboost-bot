@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: vboost-bot
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: VBOOST_EMAIL
+        sync: false
+      - key: VBOOST_PASSWORD
+        sync: false
+      - key: LOOP_MINUTES
+        value: "30"
