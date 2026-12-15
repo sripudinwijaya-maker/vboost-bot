@@ -116,6 +116,13 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
 if __name__ == "__main__":
+    if os.environ.get("ONCE") == "1":  # mode GitHub Actions: jalan sekali lalu keluar
+        async def once():
+            from playwright.async_api import async_playwright
+            async with async_playwright() as pw:
+                await run_once(pw)
+        asyncio.run(once())
+        raise SystemExit(0)
     port = int(os.environ.get("PORT", "10000"))
     threading.Thread(target=lambda: asyncio.run(loop()), daemon=True).start()
     log(f"web jalan di port {port}")
