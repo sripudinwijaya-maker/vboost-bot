@@ -207,8 +207,46 @@ async def run_once(pw):
                 await page.wait_for_timeout(2500)
             except Exception as e:
                 log(f"TT view gagal: {type(e).__name__}"); break
+        # --- YT subscribe/like + screenshot ASLI + upload bukti ---
+        # Butuh akun YouTube tertaut di VBoost + login Google di browser bot.
+        yt_bukti = 0
+        await page.goto("https://vboost.ru/cabinet/social/yt",
+                        wait_until="domcontentloaded", timeout=60000)
+        await page.wait_for_timeout(3000)
+        hrefs = await page.locator("a[href*='youtube.com'], a[href*='youtu.be']").evaluate_all(
+            "els => els.map(e => e.href)")
+        log(f"link YT di halaman tugas: {len(set(hrefs))}")
+        for target in list(dict.fromkeys(hrefs))[:5]:
+            try:
+                tab = await ctx.new_page()
+                await tab.goto(target, wait_until="domcontentloaded", timeout=60000)
+                await tab.wait_for_timeout(5000)
+                # subscribe / like kalau tombolnya ada (sudah login Google)
+                for label in ["Subscribe", "Berlangganan"]:
+                    b = tab.locator("button").filter(has_text=re.compile(label, re.I))
+                    if await b.count():
+                        await b.first.click(timeout=5000); break
+                await tab.wait_for_timeout(2000)
+                await tab.screenshot(path="/tmp/proof-yt.png")  # screenshot ASLI
+                await tab.close()
+                fin = page.locator("input[type='file']")
+                if await fin.count():
+                    await fin.first.set_input_files("/tmp/proof-yt.png")
+                    await page.wait_for_timeout(2000)
+                    sub = page.locator("button").filter(
+                        has_text=re.compile("Отправить|Проверить|Submit|Kirim", re.I))
+                    if await sub.count():
+                        await sub.first.click(timeout=5000)
+                        await page.wait_for_timeout(4000)
+                    yt_bukti += 1
+                    log(f"bukti YT terupload #{yt_bukti}")
+                else:
+                    log("form upload bukti YT tidak ada (view memang auto, tanpa bukti)")
+                    break
+            except Exception as e:
+                log(f"tugas YT bukti gagal: {type(e).__name__}"); break
         STATE["status"] = (f"selesai, IG view: {done}, YT view: {yt_done}, "
-                           f"IG bukti: {ig_done}, TT view: {tt_done}")
+                           f"IG bukti: {ig_done}, TT view: {tt_done}, YT bukti: {yt_bukti}")
         STATE["terakhir"] = time.strftime("%d-%m %H:%M")
     except Exception as e:
         STATE["status"] = f"error: {type(e).__name__}: {e}"[:200]
