@@ -54,8 +54,10 @@ async def run_once(pw):
         await page.goto("https://vboost.ru/cabinet", wait_until="domcontentloaded", timeout=60000)
         await page.wait_for_timeout(2000)
         text = await page.inner_text("body")
-        m = re.search(r"([\d]+[.,][\d]{2})\s*₽", text)
-        if m: STATE["saldo"] = m.group(1) + " ₽"
+        amounts = re.findall(r"([\d]+[.,][\d]{2,3})\s*₽", text)
+        log("angka ₽ di cabinet: " + ", ".join(amounts[:10]))
+        nonzero = [a for a in amounts if float(a.replace(",", ".")) > 0]
+        if nonzero: STATE["saldo"] = max(nonzero, key=lambda a: float(a.replace(",", "."))) + " ₽"
         log(f"saldo terbaca: {STATE['saldo']}")
 
         # --- tugas IG: view dulu (auto-check, tanpa bukti) ---
@@ -87,16 +89,25 @@ async def run_once(pw):
         await page.goto("https://vboost.ru/cabinet/social/yt",
                         wait_until="domcontentloaded", timeout=60000)
         await page.wait_for_timeout(3000)
+        yt_text = await page.inner_text("body")
+        log("teks halaman YT: " + " | ".join(yt_text.splitlines()[:40])[:1500])
+        links = await page.locator("a, button").all_inner_texts()
+        log("tombol/link YT: " + " || ".join(t.strip()[:40] for t in links if t.strip())[:1500])
         for _ in range(40):
             btns = page.locator("a, button").filter(
                 has_text=re.compile("Просмотр|View|Смотреть", re.I))
             if await btns.count() == 0: break
             try:
-                async with ctx.expect_page(timeout=8000) as newp:
-                    await btns.first.click(timeout=5000)
-                tab = await newp.value
-                await tab.wait_for_timeout(35000)  # timer view maks 30 dtk
-                await tab.close()
+                try:
+                    async with ctx.expect_page(timeout=8000) as newp:
+                        await btns.first.click(timeout=5000)
+                    tab = await newp.value
+                    await tab.wait_for_timeout(35000)  # timer view maks 30 dtk
+                    await tab.close()
+                except Exception:
+                    # mungkin timer jalan di halaman yang sama
+                    log("tidak ada tab baru, tunggu timer di halaman sama")
+                    await page.wait_for_timeout(35000)
                 yt_done += 1
                 log(f"YT view selesai #{yt_done}")
                 await page.wait_for_timeout(random.randint(3000, 7000))
