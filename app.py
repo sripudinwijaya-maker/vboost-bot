@@ -181,7 +181,34 @@ async def run_once(pw):
                     log(f"tugas IG gagal: {type(e).__name__}: {str(e)[:120]}"); break
         else:
             log("IG_USERNAME/IG_PASSWORD belum diisi, skip follow/like")
-        STATE["status"] = f"selesai, IG view: {done}, YT view: {yt_done}, IG bukti: {ig_done}"
+        # --- TikTok view + follow/like screenshot asli ---
+        tt_done = 0
+        await page.goto("https://vboost.ru/cabinet/social/tt",
+                        wait_until="domcontentloaded", timeout=60000)
+        await page.wait_for_timeout(3000)
+        tt_text = await page.inner_text("body")
+        log("teks halaman TT: " + " | ".join(tt_text.splitlines()[:30])[:1200])
+        for _ in range(12):
+            btns = page.locator("a, button").filter(
+                has_text=re.compile("Просмотр|View|Смотреть", re.I))
+            if await btns.count() == 0: break
+            try:
+                try:
+                    async with ctx.expect_page(timeout=8000) as newp:
+                        await btns.first.click(timeout=5000)
+                    tab = await newp.value
+                    await tab.wait_for_timeout(20000)
+                    await tab.close()
+                except Exception:
+                    await page.wait_for_timeout(20000)
+                tt_done += 1
+                log(f"TT view selesai #{tt_done}")
+                await page.reload(wait_until="domcontentloaded")
+                await page.wait_for_timeout(2500)
+            except Exception as e:
+                log(f"TT view gagal: {type(e).__name__}"); break
+        STATE["status"] = (f"selesai, IG view: {done}, YT view: {yt_done}, "
+                           f"IG bukti: {ig_done}, TT view: {tt_done}")
         STATE["terakhir"] = time.strftime("%d-%m %H:%M")
     except Exception as e:
         STATE["status"] = f"error: {type(e).__name__}: {e}"[:200]
