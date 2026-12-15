@@ -82,7 +82,29 @@ async def run_once(pw):
                 await page.wait_for_timeout(2500)
             except Exception as e:
                 log(f"view gagal: {type(e).__name__}"); break
-        STATE["status"] = f"selesai, view dikerjakan: {done}"
+        # --- tugas YouTube view (tanpa tautan akun pun bisa) ---
+        yt_done = 0
+        await page.goto("https://vboost.ru/cabinet/social/yt",
+                        wait_until="domcontentloaded", timeout=60000)
+        await page.wait_for_timeout(3000)
+        for _ in range(40):
+            btns = page.locator("a, button").filter(
+                has_text=re.compile("Просмотр|View|Смотреть", re.I))
+            if await btns.count() == 0: break
+            try:
+                async with ctx.expect_page(timeout=8000) as newp:
+                    await btns.first.click(timeout=5000)
+                tab = await newp.value
+                await tab.wait_for_timeout(35000)  # timer view maks 30 dtk
+                await tab.close()
+                yt_done += 1
+                log(f"YT view selesai #{yt_done}")
+                await page.wait_for_timeout(random.randint(3000, 7000))
+                await page.reload(wait_until="domcontentloaded")
+                await page.wait_for_timeout(2500)
+            except Exception as e:
+                log(f"YT view gagal: {type(e).__name__}"); break
+        STATE["status"] = f"selesai, IG view: {done}, YT view: {yt_done}"
         STATE["terakhir"] = time.strftime("%d-%m %H:%M")
     except Exception as e:
         STATE["status"] = f"error: {type(e).__name__}: {e}"[:200]
